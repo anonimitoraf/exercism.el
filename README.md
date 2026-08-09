@@ -1,3 +1,5 @@
+
+
 [![MELPA](https://melpa.org/packages/exercism-badge.svg)](https://melpa.org/#/exercism)
 
 # Preamble
@@ -29,7 +31,7 @@ exercism -w "path/to/dir"
 Users of this package can "theme" the directory of this package rather simply:
 
 ```emacs-lisp
-(setq (exercism--workspace (no-littering-expand-var-file-name "exercism/")))
+(setq exercism--workspace (no-littering-expand-var-file-name "exercism/"))
 ```
 
 This sets the workspace to the var directory inside your emacs folder.
