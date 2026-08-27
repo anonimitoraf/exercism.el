@@ -1,76 +1,111 @@
 [![MELPA](https://melpa.org/packages/exercism-badge.svg)](https://melpa.org/#/exercism)
+[![CI](https://github.com/anonimitoraf/exercism.el/actions/workflows/test.yml/badge.svg)](https://github.com/anonimitoraf/exercism.el/actions/workflows/test.yml)
 
-# Preamble
-[Exercism](https://exercism.org) is a great tool for learning new languages or diving deeper into familiar ones!
+# exercism.el
 
-It offers not just a nice web editor but also a CLI if you want to use your local editor of choice. This package aims to streamline the latter, via Emacs!
+Emacs integration for [Exercism](https://exercism.org) via the Exercism CLI.
 
-# Prerequisites
-Download the `exercism` CLI by following [the official guide](https://exercism.org/cli-walkthrough).
+## Requirements
 
-# Quick Start
-- Install - it's available on Melpa!
-- Load `exercism` via `(require 'exercism)` or `(use-package exercism)` or equivalent
-- Invoke the command `exercism`. It will popup a [transient](https://github.com/magit/transient) menu (similar to our beloved `magit`!)
-<img src="./demos/menu.png" width=300 />
+- Download the `exercism` CLI by following [the official guide](https://exercism.org/cli-walkthrough).
+- Emacs 29.1+
+- [request](https://github.com/tkf/emacs-request) 0.3.2+
+- [Exercism CLI](https://exercism.org/cli-walkthrough) 3.2.0+
 
-## `Configure`
-[Get your API token](https://exercism.org/settings/api_cli) and pop it into the prompt. This is a once-off configuration (unless you reset your token).
-
-https://user-images.githubusercontent.com/15933322/190892930-2ff737ae-f672-4688-ab0d-7f655508da77.mov
-
-### `Path Configuration`
-Before customizing `exercism--workspace`, be sure to change it on the CLI first:
-
-```bash
-exercism -w "path/to/dir"
-```
-#### [no-littering](https://github.com/emacscollective/no-littering)
-Users of this package can "theme" the directory of this package rather simply:
+## Install
+Install from MELPA or manually:
 
 ```emacs-lisp
-(setq (exercism--workspace (no-littering-expand-var-file-name "exercism/")))
+(use-package request
+  :ensure t
+  :defer t)
+
+(use-package exercism
+  :ensure nil
+  :load-path "/path/to/exercism.el"
+  :commands (exercism exercism-configure exercism-self-check)
+  :bind (("C-c x" . exercism)))
 ```
 
-This sets the workspace to the var directory inside your emacs folder.
+## Quick start
 
-## `Set current track`
-  - Choose the track that you want to do exercises for.
-  - This might take a few minutes the first time because it "initializes" the track locally. Subsequent invocations will be instant.
+1. `M-x exercism` (or `C-c x`).
+2. If setup is incomplete, self-check opens. [Get an API token](https://exercism.org/settings/api_cli), then press `c` (or `M-x exercism-configure`) for token + workspace (default `~/Exercism`). Press `g` to rerun checks.
+3. When setup is OK but no track is selected, the track picker opens (`t` from self-check or the exercise list).
+4. Otherwise the exercise list opens.
 
-https://user-images.githubusercontent.com/15933322/190892892-02f53f4c-07f8-4d85-ad2c-19ff1351c37a.mp4
+To change the workspace later, run configure again or `exercism configure --workspace "path/to/dir"`.
 
-## `Open an exercise`
-Time to get into it! Note that some exercises are actually still locked, yet "select-able" (see the "Known Limitations" section).
-Note that you need to have a network connection (since this package needs to query the exercism API). If you need to work offline,
-pre-download all the exercises beforehand (see `Download all unlocked exercises`).
+## Keybindings
 
-<img src="./demos/open-exercise.png" width=700 />
+### Exercise list
 
-## `Download all unlocked exercises`
-If you want to do all the exercises locally, you can download them all. Note that this only includes exercises unlocked for you.
+Heading shows the common keys: `RET` open, `s` submit, `r` test, `b` browser, `d` download all, `t` track. Press `?` for the full list.
 
-## `Open a downloaded exercise`
-If you are working offline and have downloaded exercises previously, you can open one of those.
+| Key | Action |
+|-----|--------|
+| `RET` | Open exercise (download if needed) |
+| `s` | Submit |
+| `r` | Run tests (`*compilation*`) |
+| `b` | Open exercise in browser |
+| `d` | Download all unlocked exercises |
+| `t` | Track picker |
+| `n` / `p` | Next / previous |
+| `g` | Reload |
+| `c` | Configure |
+| `C` | Self-check |
+| `?` | Key help |
+| `q` | Quit |
 
-## `Run tests`
-Run tests! You can see the results in the `*compilation*` buffer.
+Unsolved exercises keep API order, then solved. While submitting, Status shows `submitting`, then `submitted` or `failed`. Press `g` to refresh from the API. Marking complete is done on the website. `M-x exercism-submit-then-open-in-browser` still submits and opens the browser in one step.
 
-(Only for CLI version 3.2.0 onwards, (run `exercism-cli-version` to check))
+### Track list
 
-## `Submit`
-Submits the current directory as a solution. Note that to mark the exercise as "completed", you'll have to do it via the web app.
+| Key | Action |
+|-----|--------|
+| `RET` | Select joined track, or open join page in browser and verify |
+| `n` / `p` | Next / previous |
+| `g` | Reload |
+| `q` | Cancel |
 
-https://user-images.githubusercontent.com/15933322/190892957-b7ae8c3c-40e2-4a81-b737-3e504d18fed8.mp4
+First selection of a new track may download `hello-world`.
 
-## `Submit (then open in browser)`
-Similar to `Submit` but automatically opens the exercise in the browser after submission. So if you want to mark your solution as "complete", you'd probably want to use this.
+### Self-check
 
-https://user-images.githubusercontent.com/15933322/190892960-8b82c3b8-55f5-4eea-8091-293569f9231a.mp4
+`M-x exercism-self-check` (or `C` in the exercise list) checks CLI, config, token, workspace, and API.
 
-# Known Limitations
-- Registering yourself to a track isn't currently supported. You'll have to do this via [their web app](https://exercism.org/tracks), sorry!
-- The exercises list that you choose from, also includes "not yet unlocked" ones. This is due to the the fact that the CLI doesn't support listing out exercises.
+| Key | Action |
+|-----|--------|
+| `g` | Rerun |
+| `c` | Configure |
+| `t` | Track picker (when setup OK) |
+| `e` | Exercise list (when track set) |
+| `q` | Quit |
 
-# Contributing
-- All PRs, suggestions, complaints and anything in between are welcome!
+## Testing
+
+Install [Eldev](https://emacs-eldev.github.io/eldev/) once:
+
+```bash
+curl -fsSL https://raw.github.com/emacs-eldev/eldev/master/webinstall/eldev | sh
+```
+
+Then run the suite (dependencies install into `.eldev/` on first run):
+
+```bash
+eldev test
+```
+
+## Limitations
+
+- Joining a track uses the Exercism website; Emacs verifies enrollment after you confirm.
+- The exercise list may include locked exercises (CLI does not expose unlock status alone).
+
+## License
+
+GPL-3.0-or-later
+
+## Authors
+
+- Rafael Nicdao (original author)
+- Przemysław Wojnowski
