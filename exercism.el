@@ -28,7 +28,7 @@
 (require 'persist)
 (require 'transient)
 
-(defvar exercism--api-token)
+(defvar exercism--api-token nil)
 (defvar exercism--exercise-slug)
 (defvar exercism--track-slug)
 (defvar exercism--shell-cmd)
@@ -81,6 +81,23 @@ Otherwise, just echoes the output."
     (insert-file-contents file-path)
     (buffer-string)))
 
+(defun exercism--get-api-token ()
+  "Return the Exercism API token.
+Uses the token of the current session when set, otherwise the one
+saved in the CLI configuration file."
+  (or exercism--api-token
+      (when (file-exists-p exercism-config-path)
+        (a-get (json-parse-string (exercism--file-to-string exercism-config-path)
+                                  :object-type 'alist)
+               'token))))
+
+(defun exercism--api-headers ()
+  "Return the HTTP headers used for requests to the Exercism API."
+  (let ((token (exercism--get-api-token)))
+    (append '(("Accept" . "application/json"))
+            (when token
+              (list (cons "Authorization" (concat "Bearer " token)))))))
+
 (defun exercism--configure (api-token)
   "Configure excerism with API-TOKEN."
   (setq exercism--api-token api-token)
@@ -120,27 +137,47 @@ Otherwise, just echoes the output."
                                     (message "[exercism] download result for %s: %s" exercise-slug result)
                                     (funcall resolve result))))))
 
+(defun exercism--request-error-message (what error-thrown symbol-status response)
+  "Describe a failed API request for WHAT.
+ERROR-THROWN, SYMBOL-STATUS and RESPONSE are the values provided by
+request.el, which passes them to the `:error' callback."
+  (format "%s failed (%s): %s"
+          what
+          (or (request-response-status-code response)
+              symbol-status
+              'error)
+          (if error-thrown
+              (error-message-string error-thrown)
+            "unknown error")))
+
 (defun exercism--list-tracks ()
   "List all the tracks."
   (promise-new
-   (lambda (resolve _)
+   (lambda (resolve reject)
      (request
-       (concat "https://exercism.org/api/v2/tracks")
+       (concat "https://api.exercism.org/v2/tracks")
        :parser #'json-read
+       :headers (exercism--api-headers)
        :success (cl-function
                  (lambda (&key data &allow-other-keys)
                    (let* ((tracks (a-get data 'tracks))
                           (track-slugs (-map (lambda (it) (a-get it 'slug)) tracks)))
-                     (funcall resolve track-slugs))))))))
+                     (funcall resolve track-slugs))))
+       :error (cl-function
+               (lambda (&key error-thrown symbol-status response &allow-other-keys)
+                 (funcall reject
+                          (exercism--request-error-message
+                           "listing tracks" error-thrown symbol-status response))))))))
 
 (defun exercism--list-exercises (track-slug &optional only-unlocked?)
   "List all exercises given TRACK-SLUG.
 If ONLY-UNLOCKED? is non-nil, only lists unlocked lessons."
   (promise-new
-   (lambda (resolve _)
+   (lambda (resolve reject)
      (request
-       (concat "https://exercism.org/api/v2/tracks/" track-slug "/exercises")
+       (concat "https://api.exercism.org/v2/tracks/" track-slug "/exercises")
        :parser #'json-read
+       :headers (exercism--api-headers)
        :success (cl-function
                  (lambda (&key data &allow-other-keys)
                    (let* ((exercises (a-get data 'exercises))
@@ -151,7 +188,13 @@ If ONLY-UNLOCKED? is non-nil, only lists unlocked lessons."
                                                (-filter (lambda (it)
                                                           (if (not only-unlocked?) t
                                                             (a-get it 'is_unlocked)))))))
-                     (funcall resolve filtered-exercises))))))))
+                     (funcall resolve filtered-exercises))))
+       :error (cl-function
+               (lambda (&key error-thrown symbol-status response &allow-other-keys)
+                 (funcall reject
+                          (exercism--request-error-message
+                           (format "listing exercises for %s" track-slug)
+                           error-thrown symbol-status response))))))))
 
 (defun exercism--get-config (exercise-dir)
   (let* ((config (exercism--file-to-string
