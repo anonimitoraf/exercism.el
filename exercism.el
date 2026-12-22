@@ -111,11 +111,11 @@ saved in the CLI configuration file."
                                  ;;   "workspace": "/Users/raf/Exercism"
                                  ;; }
                                  (let* ((user-config-path (expand-file-name exercism-config-path))
-                                       (user-config-str (exercism--file-to-string user-config-path))
-                                       (user-config (json-parse-string user-config-str
-                                                                       :object-type 'alist
-                                                                       :array-type 'list))
-                                       (workspace (alist-get 'workspace user-config)))
+                                        (user-config-str (exercism--file-to-string user-config-path))
+                                        (user-config (json-parse-string user-config-str
+                                                                        :object-type 'alist
+                                                                        :array-type 'list))
+                                        (workspace (alist-get 'workspace user-config)))
                                    (setq exercism--workspace workspace)))))
 
 (defun exercism-configure ()
@@ -180,15 +180,15 @@ If ONLY-UNLOCKED? is non-nil, only lists unlocked lessons."
        :headers (exercism--api-headers)
        :success (cl-function
                  (lambda (&key data &allow-other-keys)
-                   (let* ((exercises (a-get data 'exercises))
-                          (filtered-exercises (->> (cl-map #'list #'identity exercises)
-                                               ;; TODO Find out how to use web session so we
-                                               ;; can correctly filter out only unlocked exercises.
-                                               ;; Currently, all exercises are "unlocked"
-                                               (-filter (lambda (it)
-                                                          (if (not only-unlocked?) t
-                                                            (a-get it 'is_unlocked)))))))
-                     (funcall resolve filtered-exercises))))
+                                                         (let* ((exercises (a-get data 'exercises))
+                                                                (filtered-exercises (->> (cl-map #'list #'identity exercises)
+                                                                                     ;; The API returns the exercises in the
+                                                                                     ;; suggested order of completion, so the
+                                                                                     ;; order is kept as-is.
+                                                                                     (-filter (lambda (it)
+                                                                                                (if (not only-unlocked?) t
+                                                                                                  (a-get it 'is_unlocked)))))))
+                                                           (funcall resolve filtered-exercises))))
        :error (cl-function
                (lambda (&key error-thrown symbol-status response &allow-other-keys)
                  (funcall reject
@@ -284,11 +284,11 @@ EXERCISE should be a list with the shape `(slug exercise-data)'."
          (difficulty (a-get data 'difficulty)))
     ;; TODO Make annotation colors customizable via faces
     (concat " " (exercism--color-string (s-pad-right exercism--longest-exercise-difficulty-length " " difficulty)
-                                          (cond
-                                           ((equal difficulty "easy") "green")
-                                           ((equal difficulty "medium") "yellow")
-                                           ((equal difficulty "hard") "red")
-                                           (t "blue")))
+                                        (cond
+                                         ((equal difficulty "easy") "green")
+                                         ((equal difficulty "medium") "yellow")
+                                         ((equal difficulty "hard") "red")
+                                         (t "blue")))
             "    " (exercism--color-string blurb "grey50"))))
 
 (async-defun exercism-open-exercise ()
@@ -304,7 +304,7 @@ EXERCISE should be a list with the shape `(slug exercise-data)'."
                                  track-exercises))
          (completion-extra-properties '(:annotation-function exercism--exercise-annotation-fn))
          (exercise (s-trim (completing-read (format "[exercism] (%s) Choose an exercise: " exercism--current-track)
-                                     exercise-options (-const t) t)))
+                                            exercise-options (-const t) t)))
          (exercise-dir (expand-file-name exercise track-dir)))
     (if (file-exists-p exercise-dir)
         (progn (find-file exercise-dir)
@@ -348,7 +348,7 @@ EXERCISE should be a list with the shape `(slug exercise-data)'."
   (let* ((track-dir (expand-file-name exercism--current-track exercism--workspace))
          (downloaded-exercise-slugs (exercism--list-downloaded-exercises))
          (exercise (s-trim (completing-read (format "[exercism]: (%s) Choose a downloaded exercise: " exercism--current-track)
-                                     downloaded-exercise-slugs (-const t) t)))
+                                            downloaded-exercise-slugs (-const t) t)))
          (exercise-dir (expand-file-name exercise track-dir)))
     (progn (find-file exercise-dir)
            (setq exercism--current-exercise exercise))))
@@ -423,7 +423,6 @@ Turn '3.26.1' into something like: 3_026_001."
 
 ;; TODO Command to update CLI
 ;; TODO Ability to download all exercises
-;; TODO Order exercises by suggested order of completion
 
 (provide 'exercism)
 ;;; exercism.el ends here
