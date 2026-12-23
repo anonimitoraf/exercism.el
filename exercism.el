@@ -28,7 +28,7 @@
 (require 'persist)
 (require 'transient)
 
-(defvar exercism--api-token)
+(defvar exercism--api-token nil)
 (defvar exercism--exercise-slug)
 (defvar exercism--track-slug)
 (defvar exercism--shell-cmd)
@@ -81,6 +81,23 @@ Otherwise, just echoes the output."
     (insert-file-contents file-path)
     (buffer-string)))
 
+(defun exercism--get-api-token ()
+  "Return the Exercism API token.
+Uses the token of the current session when set, otherwise the one
+saved in the CLI configuration file."
+  (or exercism--api-token
+      (when (file-exists-p exercism-config-path)
+        (a-get (json-parse-string (exercism--file-to-string exercism-config-path)
+                                  :object-type 'alist)
+               'token))))
+
+(defun exercism--api-headers ()
+  "Return the HTTP headers used for requests to the Exercism API."
+  (let ((token (exercism--get-api-token)))
+    (append '(("Accept" . "application/json"))
+            (when token
+              (list (cons "Authorization" (concat "Bearer " token)))))))
+
 (defun exercism--configure (api-token)
   "Configure excerism with API-TOKEN."
   (setq exercism--api-token api-token)
@@ -94,11 +111,11 @@ Otherwise, just echoes the output."
                                  ;;   "workspace": "/Users/raf/Exercism"
                                  ;; }
                                  (let* ((user-config-path (expand-file-name exercism-config-path))
-                                       (user-config-str (exercism--file-to-string user-config-path))
-                                       (user-config (json-parse-string user-config-str
-                                                                       :object-type 'alist
-                                                                       :array-type 'list))
-                                       (workspace (alist-get 'workspace user-config)))
+                                        (user-config-str (exercism--file-to-string user-config-path))
+                                        (user-config (json-parse-string user-config-str
+                                                                        :object-type 'alist
+                                                                        :array-type 'list))
+                                        (workspace (alist-get 'workspace user-config)))
                                    (setq exercism--workspace workspace)))))
 
 (defun exercism-configure ()
@@ -120,38 +137,64 @@ Otherwise, just echoes the output."
                                     (message "[exercism] download result for %s: %s" exercise-slug result)
                                     (funcall resolve result))))))
 
+(defun exercism--request-error-message (what error-thrown symbol-status response)
+  "Describe a failed API request for WHAT.
+ERROR-THROWN, SYMBOL-STATUS and RESPONSE are the values provided by
+request.el, which passes them to the `:error' callback."
+  (format "%s failed (%s): %s"
+          what
+          (or (request-response-status-code response)
+              symbol-status
+              'error)
+          (if error-thrown
+              (error-message-string error-thrown)
+            "unknown error")))
+
 (defun exercism--list-tracks ()
   "List all the tracks."
   (promise-new
-   (lambda (resolve _)
+   (lambda (resolve reject)
      (request
-       (concat "https://exercism.org/api/v2/tracks")
+       (concat "https://api.exercism.org/v2/tracks")
        :parser #'json-read
+       :headers (exercism--api-headers)
        :success (cl-function
                  (lambda (&key data &allow-other-keys)
                    (let* ((tracks (a-get data 'tracks))
                           (track-slugs (-map (lambda (it) (a-get it 'slug)) tracks)))
-                     (funcall resolve track-slugs))))))))
+                     (funcall resolve track-slugs))))
+       :error (cl-function
+               (lambda (&key error-thrown symbol-status response &allow-other-keys)
+                 (funcall reject
+                          (exercism--request-error-message
+                           "listing tracks" error-thrown symbol-status response))))))))
 
 (defun exercism--list-exercises (track-slug &optional only-unlocked?)
   "List all exercises given TRACK-SLUG.
 If ONLY-UNLOCKED? is non-nil, only lists unlocked lessons."
   (promise-new
-   (lambda (resolve _)
+   (lambda (resolve reject)
      (request
-       (concat "https://exercism.org/api/v2/tracks/" track-slug "/exercises")
+       (concat "https://api.exercism.org/v2/tracks/" track-slug "/exercises")
        :parser #'json-read
+       :headers (exercism--api-headers)
        :success (cl-function
                  (lambda (&key data &allow-other-keys)
-                   (let* ((exercises (a-get data 'exercises))
-                          (filtered-exercises (->> (cl-map #'list #'identity exercises)
-                                               ;; TODO Find out how to use web session so we
-                                               ;; can correctly filter out only unlocked exercises.
-                                               ;; Currently, all exercises are "unlocked"
-                                               (-filter (lambda (it)
-                                                          (if (not only-unlocked?) t
-                                                            (a-get it 'is_unlocked)))))))
-                     (funcall resolve filtered-exercises))))))))
+                                                         (let* ((exercises (a-get data 'exercises))
+                                                                (filtered-exercises (->> (cl-map #'list #'identity exercises)
+                                                                                     ;; The API returns the exercises in the
+                                                                                     ;; suggested order of completion, so the
+                                                                                     ;; order is kept as-is.
+                                                                                     (-filter (lambda (it)
+                                                                                                (if (not only-unlocked?) t
+                                                                                                  (a-get it 'is_unlocked)))))))
+                                                           (funcall resolve filtered-exercises))))
+       :error (cl-function
+               (lambda (&key error-thrown symbol-status response &allow-other-keys)
+                 (funcall reject
+                          (exercism--request-error-message
+                           (format "listing exercises for %s" track-slug)
+                           error-thrown symbol-status response))))))))
 
 (defun exercism--get-config (exercise-dir)
   (let* ((config (exercism--file-to-string
@@ -241,11 +284,11 @@ EXERCISE should be a list with the shape `(slug exercise-data)'."
          (difficulty (a-get data 'difficulty)))
     ;; TODO Make annotation colors customizable via faces
     (concat " " (exercism--color-string (s-pad-right exercism--longest-exercise-difficulty-length " " difficulty)
-                                          (cond
-                                           ((equal difficulty "easy") "green")
-                                           ((equal difficulty "medium") "yellow")
-                                           ((equal difficulty "hard") "red")
-                                           (t "blue")))
+                                        (cond
+                                         ((equal difficulty "easy") "green")
+                                         ((equal difficulty "medium") "yellow")
+                                         ((equal difficulty "hard") "red")
+                                         (t "blue")))
             "    " (exercism--color-string blurb "grey50"))))
 
 (async-defun exercism-open-exercise ()
@@ -261,7 +304,7 @@ EXERCISE should be a list with the shape `(slug exercise-data)'."
                                  track-exercises))
          (completion-extra-properties '(:annotation-function exercism--exercise-annotation-fn))
          (exercise (s-trim (completing-read (format "[exercism] (%s) Choose an exercise: " exercism--current-track)
-                                     exercise-options (-const t) t)))
+                                            exercise-options (-const t) t)))
          (exercise-dir (expand-file-name exercise track-dir)))
     (if (file-exists-p exercise-dir)
         (progn (find-file exercise-dir)
@@ -305,7 +348,7 @@ EXERCISE should be a list with the shape `(slug exercise-data)'."
   (let* ((track-dir (expand-file-name exercism--current-track exercism--workspace))
          (downloaded-exercise-slugs (exercism--list-downloaded-exercises))
          (exercise (s-trim (completing-read (format "[exercism]: (%s) Choose a downloaded exercise: " exercism--current-track)
-                                     downloaded-exercise-slugs (-const t) t)))
+                                            downloaded-exercise-slugs (-const t) t)))
          (exercise-dir (expand-file-name exercise track-dir)))
     (progn (find-file exercise-dir)
            (setq exercism--current-exercise exercise))))
@@ -380,7 +423,6 @@ Turn '3.26.1' into something like: 3_026_001."
 
 ;; TODO Command to update CLI
 ;; TODO Ability to download all exercises
-;; TODO Order exercises by suggested order of completion
 
 (provide 'exercism)
 ;;; exercism.el ends here
